@@ -126,4 +126,4 @@ install_pigpio_via_apt() {
   else
     return 1
   fi
-
+}
