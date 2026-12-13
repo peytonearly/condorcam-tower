@@ -143,8 +143,16 @@ install_pigpiod_from_source() (
 
   git clone --depth=1 https://github.com/joan2937/pigpio.git "${tmpdir}/pigpio" || return 1
   make -C "${tmpdir}/pigpio" || return 1
-  make -C "${tmpdir}/pigpio" install || return 1
-  ldconfig || true
+  # Install native runtime only; Python client is managed by bootstrap_pi.sh.
+  local src="${tmpdir}/pigpio"
+  install -d -m 0755 /usr/local/lib /usr/local/bin || return 1
+  install -m 0755 "${src}/libpigpio.so.1" "${src}/libpigpiod_if.so.1" "${src}/libpigpiod_if2.so.1" /usr/local/lib/ || return 1
+  local lib
+  for lib in libpigpio libpigpiod_if libpigpiod_if2; do
+    ln -sfn "${lib}.so.1" "/usr/local/lib/${lib}.so" || return 1
+  done
+  install -m 0755 "${src}/pigpiod" "${src}/pigs" "${src}/pig2vcd" /usr/local/bin/ || return 1
+  ldconfig || return 1
 
   if ! command -v pigpiod >/dev/null 2>&1; then
     echo "ERROR: Source install completed but pigpiod not found in PATH."
@@ -189,32 +197,24 @@ EOF
 }
 
 ensure_pigpiod() {
-  if have_unit_file "pigpiod.service"; then
-    echo "pigpiod.service is already present."
-    return 0
+  # Repair a stale linker cache left by an interrupted source installation.
+  ldconfig || return 1
+  if ! command -v pigpiod >/dev/null 2>&1 || ! pigpiod -v >/dev/null 2>&1; then
+    if install_pigpio_via_apt; then
+      echo "APT install of pigpio completed."
+    else
+      echo "APT install unavailable or failed."
+    fi
+    ldconfig || return 1
+    if ! command -v pigpiod >/dev/null 2>&1 || ! pigpiod -v >/dev/null 2>&1; then
+      install_pigpiod_from_source || return 1
+    fi
   fi
-
-  if command -v pigpiod >/dev/null 2>&1; then
-    ensure_pigpiod_unit_exists
-    return
+  if ! pigpiod -v; then
+    echo "ERROR: pigpiod executable cannot run." >&2
+    return 1
   fi
-
-  # First attempt: APT install pigpio (may be unavailable on some OS images)
-  if install_pigpio_via_apt; then
-    echo "APT install of pigpio completed."
-  else
-    echo "APT install of pigpio failed. Falling back to source build..."
-    install_pigpiod_from_source || return 1
-  fi
-
-  # After install attempt, ensure we have a unit file
-  if have_unit_file "pigpiod.service"; then
-    echo "pigpiod.service is now present."
-    return 0
-  fi
-
-  # If pigpiod exists but no unit file, create one
-  ensure_pigpiod_unit_exists
+  ensure_pigpiod_unit_exists || return 1
 }
 
 # =============================================================================
@@ -257,7 +257,6 @@ if [[ "${START_NOW}" == "true" ]]; then
   [[ "${confirmation}" == YES ]] || { echo "Cancelled."; exit 1; }
 fi
 
-install -m 0644 "${SRC_SERVICE}" "${SYSTEMD_DIR}/${UNIT}"
 
 # =============================================================================
 # Optionally install/enable pigpiod
@@ -267,12 +266,20 @@ if [[ "${ENABLE_PIGPIOD}" == "true" ]]; then
   ensure_pigpiod
   echo "Enabling/starting pigpiod.service..."
   systemctl enable --now pigpiod.service
+  sleep 2
+  if ! systemctl is-active --quiet pigpiod.service; then
+    journalctl -u pigpiod.service -n 30 --no-pager || true
+    echo "ERROR: pigpiod failed to remain active." >&2
+    exit 1
+  fi
 else
   if ! have_unit_file pigpiod.service; then
     echo "ERROR: pigpiod.service missing. Rerun with --enable-pigpiod."
     exit 1
   fi
 fi
+
+install -m 0644 "${SRC_SERVICE}" "${SYSTEMD_DIR}/${UNIT}"
 
 # =============================================================================
 # Drop-in override so the unit runs THIS checkout + THIS venv

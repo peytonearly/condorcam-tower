@@ -80,3 +80,5 @@ NOTE: If this is a new unit, there might be ssh key conflicts with "raspberrypi.
     > systemctl status pigpiod.service --no-pager
     
     > systemctl status condorcam.service --no-pager
+
+The system is now set up to start at power-on.
