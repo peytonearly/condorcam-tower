@@ -25,10 +25,17 @@ Python libraries required for operation:
 ## Setup Instructions
 Clone repo:
 > git clone https://github.com/peytonearly/condorcam-tower
+
 > cd condorcam-tower/deploy
+
 > chmod +x bootstrap_pi.sh install_service.sh
+
 > ./bootstrap_pi.sh
+
 > ./install_service.sh
+
+
+See /deploy install guide for setup instructions.
 
 ## Updating Process (Windows)
 1. Press `Windows + R`, then enter `ncpa.cpl`. This will open the network connections panel.
