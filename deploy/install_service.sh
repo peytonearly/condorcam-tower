@@ -4,13 +4,13 @@ set -euo pipefail
 # =============================================================================
 # install_service.sh
 #
-# Installs/updates the tower systemd service, and optionally ensures pigpiod is
+# Installs/updates the CondorCam systemd service, and optionally ensures pigpiod is
 # installed + enabled (including a source-build fallback if APT has no pigpio).
 #
 # Usage:
 #   sudo ./deploy/install_service.sh --enable-pigpiod
 #   sudo ./deploy/install_service.sh --no-override-execstart
-#   sudo ./deploy/install_service.sh --service-name tower
+#   sudo ./deploy/install_service.sh --service-name condorcam
 # =============================================================================
 
 # ---- Must run as root because we write /etc/systemd/system and call systemctl ----
@@ -38,7 +38,7 @@ Options:
   --service-name <name>         Systemd unit base name (default: condorcam -> condorcam.service)
   --enable-pigpiod              Ensure pigpiod is installed and enabled (APT or source-build fallback)
   --no-override-execstart       Do not write a drop-in override for ExecStart/WorkingDirectory
-  --start-now                   Enable and start/restart tower immediately
+  --start-now                   Enable and start/restart CondorCam immediately
   --user <name>                 Runtime account (default: sudo invoking user)
   -h, --help                    Show this help
 EOF
@@ -127,3 +127,194 @@ install_pigpio_via_apt() {
     return 1
   fi
 }
+
+install_pigpiod_from_source() (
+  echo "APT package 'pigpio' unavailable. Attempting source build/install of pigpio (pigpiod)..."
+
+  # Build dependencies
+  apt_install git make gcc || return 1
+
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  echo "Using temp build dir: ${tmpdir}"
+
+  # Ensure we clean up temp dir
+  trap 'rm -rf "${tmpdir}"' EXIT
+
+  git clone --depth=1 https://github.com/joan2937/pigpio.git "${tmpdir}/pigpio" || return 1
+  make -C "${tmpdir}/pigpio" || return 1
+  make -C "${tmpdir}/pigpio" install || return 1
+  ldconfig || true
+
+  if ! command -v pigpiod >/dev/null 2>&1; then
+    echo "ERROR: Source install completed but pigpiod not found in PATH."
+    return 1
+  fi
+
+  echo "Source install OK: $(command -v pigpiod)"
+  return 0
+)
+
+ensure_pigpiod_unit_exists() {
+  # If pigpiod exists but no systemd unit file, create a minimal unit.
+  if have_unit_file "pigpiod.service"; then
+    return 0
+  fi
+
+  if ! command -v pigpiod >/dev/null 2>&1; then
+    return 1
+  fi
+
+  local pigpiod_bin
+  pigpiod_bin="$(command -v pigpiod)"
+
+  echo "pigpiod found at ${pigpiod_bin}, but pigpiod.service is missing. Creating a minimal systemd unit..."
+
+  cat > "${SYSTEMD_DIR}/pigpiod.service" <<EOF
+[Unit]
+Description=Pigpio daemon
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=${pigpiod_bin} -g -l
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  systemctl daemon-reload
+  return 0
+}
+
+ensure_pigpiod() {
+  if have_unit_file "pigpiod.service"; then
+    echo "pigpiod.service is already present."
+    return 0
+  fi
+
+  if command -v pigpiod >/dev/null 2>&1; then
+    ensure_pigpiod_unit_exists
+    return
+  fi
+
+  # First attempt: APT install pigpio (may be unavailable on some OS images)
+  if install_pigpio_via_apt; then
+    echo "APT install of pigpio completed."
+  else
+    echo "APT install of pigpio failed. Falling back to source build..."
+    install_pigpiod_from_source || return 1
+  fi
+
+  # After install attempt, ensure we have a unit file
+  if have_unit_file "pigpiod.service"; then
+    echo "pigpiod.service is now present."
+    return 0
+  fi
+
+  # If pigpiod exists but no unit file, create one
+  ensure_pigpiod_unit_exists
+}
+
+# =============================================================================
+# Locate CondorCam service file in repo
+# =============================================================================
+
+SRC_SERVICE=""
+if [[ -f "${REPO_ROOT}/deploy/systemd/${UNIT}" ]]; then
+  SRC_SERVICE="${REPO_ROOT}/deploy/systemd/${UNIT}"
+elif [[ -f "${REPO_ROOT}/${UNIT}" ]]; then
+  SRC_SERVICE="${REPO_ROOT}/${UNIT}"
+else
+  echo "ERROR: Could not find ${UNIT} in:"
+  echo "  - ${REPO_ROOT}/deploy/systemd/${UNIT}"
+  echo "  - ${REPO_ROOT}/${UNIT}"
+  exit 1
+fi
+
+echo "Repo root: ${REPO_ROOT}"
+echo "Installing ${UNIT} from: ${SRC_SERVICE}"
+
+# =============================================================================
+# Ensure venv exists if we are overriding ExecStart to use it
+# =============================================================================
+
+VENV_PY="${REPO_ROOT}/.venv/bin/python"
+if [[ "${NO_OVERRIDE_EXECSTART}" == "false" && ! -x "${VENV_PY}" ]]; then
+  echo "ERROR: Expected venv python at ${VENV_PY} but it was not found/executable."
+  echo "Run: ./deploy/bootstrap_pi.sh"
+  exit 1
+fi
+
+# =============================================================================
+# Install base unit
+# =============================================================================
+
+if [[ "${START_NOW}" == "true" ]]; then
+  echo "WARNING: Tower startup may initiate hardware activity."
+  read -r -p "Hardware safe to operate? Type YES: " confirmation
+  [[ "${confirmation}" == YES ]] || { echo "Cancelled."; exit 1; }
+fi
+
+install -m 0644 "${SRC_SERVICE}" "${SYSTEMD_DIR}/${UNIT}"
+
+# =============================================================================
+# Optionally install/enable pigpiod
+# =============================================================================
+
+if [[ "${ENABLE_PIGPIOD}" == "true" ]]; then
+  ensure_pigpiod
+  echo "Enabling/starting pigpiod.service..."
+  systemctl enable --now pigpiod.service
+else
+  if ! have_unit_file pigpiod.service; then
+    echo "ERROR: pigpiod.service missing. Rerun with --enable-pigpiod."
+    exit 1
+  fi
+fi
+
+# =============================================================================
+# Drop-in override so the unit runs THIS checkout + THIS venv
+# =============================================================================
+
+if [[ "${NO_OVERRIDE_EXECSTART}" == "false" ]]; then
+  echo "Writing drop-in override: ${DROPIN_FILE}"
+  mkdir -p "${DROPIN_DIR}"
+
+  cat > "${DROPIN_FILE}" <<EOF
+[Service]
+User=${RUN_USER}
+WorkingDirectory=${REPO_ROOT}
+Environment=PYTHONUNBUFFERED=1
+# Reset ExecStart from base unit and replace with venv invocation
+ExecStart=
+ExecStart=${VENV_PY} -m pi_runtime.main
+EOF
+else
+  rm -f "${DROPIN_FILE}"
+fi
+
+# =============================================================================
+# Reload systemd and start CondorCam service
+# =============================================================================
+
+echo "Reloading systemd..."
+systemctl daemon-reload
+
+systemd-analyze verify "${SYSTEMD_DIR}/${UNIT}"
+if [[ "${START_NOW}" == "true" ]]; then
+  systemctl enable "${UNIT}"
+  systemctl restart "${UNIT}"
+else
+  echo "Installed without starting or changing CondorCam boot enablement."
+  echo "When hardware is safe: sudo systemctl enable --now ${UNIT}"
+  echo "If already running, restart explicitly to apply changes."
+fi
+
+echo
+echo "Done."
+echo "Useful commands:"
+echo "  systemctl status ${UNIT} --no-pager"
+echo "  journalctl -u ${UNIT} -n 200 --no-pager"
+echo "  systemctl status pigpiod.service --no-pager"
