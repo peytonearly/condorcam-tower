@@ -27,7 +27,7 @@ fi
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
-SERVICE_NAME="tower"
+SERVICE_NAME="condorcam"
 ENABLE_PIGPIOD="false"
 NO_OVERRIDE_EXECSTART="false"
 START_NOW="false"
@@ -38,7 +38,7 @@ usage() {
 Usage: sudo ./deploy/install_service.sh [options]
 
 Options:
-  --service-name <name>         Systemd unit base name (default: tower -> tower.service)
+  --service-name <name>         Systemd unit base name (default: condorcam -> condorcam.service)
   --enable-pigpiod              Ensure pigpiod is installed and enabled (APT or source-build fallback)
   --no-override-execstart       Do not write a drop-in override for ExecStart/WorkingDirectory
   --start-now                   Enable and start/restart tower immediately
