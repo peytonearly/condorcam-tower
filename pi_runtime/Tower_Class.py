@@ -428,7 +428,7 @@ class RcInputReader:
     
     def _decode_channel3_input(self) -> None:
         """
-        Determines if the foot pedals are connected.
+        Determines if tower control is active.
         """
         pulse = median(self.channel3_dq)
                 
@@ -604,7 +604,7 @@ class ThrottleController:
             if self._last_min_hold_tick is None:
                 self._last_min_hold_tick = self._rc_now_tick
                 
-            # Only updates once every 2 seconds
+            # Only updates once every 1.5 seconds
             if pigpio.tickDiff(self._last_min_hold_tick, self._rc_now_tick) > self._hold_timeout:
                 if travel_rate > 0 and self.min_hold_speed > 0:  # Tower is moving up
                     self.min_hold_speed -= self._hold_speed_increment  # Decrease speed by increment

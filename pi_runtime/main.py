@@ -19,7 +19,7 @@ def initialize_tower(rig: RigController, driver: AF160, encoder: E5_with_Pico_US
     Tower initialization protocol:
         *Operator should ensure that tower is fully lowered before power-on.*
 
-        1. 3 second pause for safety.
+        1. 1 second pause for safety.
         2. Verify that zero button is functioning.
         3. Slowly raise the tower.
         4. Stop when position stops changing / velocity is zero. Record position.
@@ -39,7 +39,7 @@ def initialize_tower(rig: RigController, driver: AF160, encoder: E5_with_Pico_US
     throttle_high_times = []
     
     # --- Step 1: Safety delay --- #
-    time.sleep(1)  # 3 second pause
+    time.sleep(1)  # 1 second pause
     throttle_high_times.append(rig.get_tower_throttle_high_time())
     
     # --- Step 2: Zero button verification --- #
