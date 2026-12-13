@@ -7,23 +7,17 @@ Note that systemd deploy lives under deploy/systemd
 Github repo containing code for the Condorcam Tower.
 
 ## Repo Structure
-Pico firmware:
-> firmware\pico\
+Pico firmware:&ensp;`~\firmware\pico\`
 
-Pi runtime scripts:
-> pi_runtime\
+Pi runtime scripts:&ensp;`~\pi_runtime\`
 
-Pi deployment scripts:
-> deploy\
+Pi deployment scripts:&ensp;`~\deploy\`
 
-Test scripts (developer tools):
-> tests\scripts\
+Test scripts (developer tools):&ensp;`~\tests\scripts\`
 
-Updater and log downloader scripts (developer tools):
-> tools\updater\
+Updater and log downloader scripts (developer tools):&ensp;`~\tools\updater\`
 
-Python libraries required for operation:
-> requirements.txt
+Python libraries required for operation:&ensp;`~\requirements.txt`
 
 ## Setup Instructions
 See /deploy/PI-SETUP.md for setup instructions.

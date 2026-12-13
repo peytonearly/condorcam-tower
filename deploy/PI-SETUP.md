@@ -9,7 +9,7 @@
     | Storage  | <*Your Device*> |
     | Hostname | raspberrypi |
     | Username | pi |
-    | Password | admin |
+    | Password | *Anything, but remember it since it'll be used during setup* |
     | Wi-Fi    | **Skip** |
     | Remote Access | Enable SSH, Use password authentication |
     | Raspberry Pi Connect | **No** |
@@ -21,41 +21,36 @@ NOTE: If this is a new unit, there might be ssh key conflicts with "raspberrypi.
     > ssh-keygen -R raspberrypi.local
 
 4. Configure Pi for temporary network connectivity:
-
-    > sudo ip addr add 192.168.137.2/24 dev eth0
-
-    > sudo ip route replace default via 192.168.137.1 dev eth0
-    
-    > echo "nameserver 8.8.8.8" | sudo tee /etc/resolv.conf > /dev/null
+    ```
+    sudo ip addr add 192.168.137.2/24 dev eth0
+    sudo ip route replace default via 192.168.137.1 dev eth0
+    echo "nameserver 8.8.8.8" | sudo tee /etc/resolv.conf > /dev/null
+    ```
 
     <br> Verify internet connectivity:
-
-    > ping -c 4 192.168.137.1
-
-    > ping -c 4 8.8.8.8
-
-    > ping -c 4 github.com
+    ```
+    ping -c 4 192.168.137.1
+    ping -c 4 8.8.8.8
+    ping -c 4 github.com
+    ```
 
     If data is returned, you're good to go. If having issues, reboot Pi after connecting it (and your PC) to your router.
 
 5. Update and Install Repo:
-    <br> *NOTE: Password for sudo commands is "admin"*
-
-    > sudo apt update
-
-    > sudo apt install -y git
-
-    > cd ~
-
-    > git clone https://github.com/peytonearly/condorcam-tower.git
-
-    > cd condorcam-tower
+    <br> *NOTE: Password for sudo commands is what was set during Step 2*
+    ```
+    sudo apt update
+    sudo apt install -y git
+    cd ~
+    git clone https://github.com/peytonearly/condorcam-tower.git
+    cd condorcam-tower
+    ```
 
 6. Run configuration scripts:
-
-    > chmod +x deploy/*.sh
-
-    > ./deploy/configure_network.sh
+    ```
+    chmod +x deploy/*.sh
+    ./deploy/configure_network.sh
+    ```
 
     *Verify network settings:*
 
@@ -63,9 +58,10 @@ NOTE: If this is a new unit, there might be ssh key conflicts with "raspberrypi.
         ip route get 8.8.8.8
         ping -c 4 github.com
 
-    > ./deploy/bootstrap_pi.sh
-
-    > sudo ./deploy/install_service.sh --enable-pigpiod
+    ```
+    ./deploy/bootstrap_pi.sh
+    sudo ./deploy/install_service.sh --enable-pigpiod
+    ```
 
 7. First run setup:
 
@@ -76,9 +72,9 @@ NOTE: If this is a new unit, there might be ssh key conflicts with "raspberrypi.
     > sudo systemctl enable --now condorcam.service
 
     Verify service operation:
-
-    > systemctl status pigpiod.service --no-pager
-    
-    > systemctl status condorcam.service --no-pager
+    ```
+    systemctl status pigpiod.service --no-pager
+    systemctl status condorcam.service --no-pager
+    ```
 
 The system is now set up to start at power-on.
