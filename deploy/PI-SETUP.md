@@ -50,3 +50,33 @@ NOTE: If this is a new unit, there might be ssh key conflicts with "raspberrypi.
     > git clone https://github.com/peytonearly/condorcam-tower.git
 
     > cd condorcam-tower
+
+6. Run configuration scripts:
+
+    > chmod +x deploy/*.sh
+
+    > ./deploy/configure_network.sh
+
+    *Verify network settings:*
+
+        ip -4 addr show dev eth0
+        ip route get 8.8.8.8
+        ping -c 4 github.com
+
+    > ./deploy/bootstrap_pi.sh
+
+    > sudo ./deploy/install_service.sh --enable-pigpiod
+
+7. First run setup:
+
+    Kill power to the Pi and set up inside the full system. Once all connections are made and tower is safe to operate, power on and connect your PC to the Pi.
+
+    SSH into the Pi and verify internet connectivity (`ping github.com`). Then enable the tower script with:
+
+    > sudo systemctl enable --now condorcam.service
+
+    Verify service operation:
+
+    > systemctl status pigpiod.service --no-pager
+    
+    > systemctl status condorcam.service --no-pager
